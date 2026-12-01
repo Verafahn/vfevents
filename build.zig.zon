@@ -1,0 +1,17 @@
+.{
+    .name = .vfevents,
+    .version = "0.0.1",
+    .dependencies = .{
+        .glfw_zig = .{
+            .url = "https://github.com/tiawl/glfw.zig/archive/refs/tags/toolbox-2.3.1.tar.gz",
+            .hash = "glfw_zig-1.0.0-NrvYo089GgAB48V3Ke4W7dpQ3618LzQLH2Y_aOYm5jFG",
+        },
+    },
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "src",
+        "build.zig",
+        "build.zig.zon",
+    },
+    .fingerprint = 0x53ec8485a8572d3,
+}
