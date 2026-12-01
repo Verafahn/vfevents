@@ -3,6 +3,8 @@ const std = @import("std");
 const event_source_type = @import("../device/EventSource.zig");
 const input_type = @import("Input.zig");
 
+const log = std.log.scoped(.@"vfevents:action");
+
 /// An event processor that drives a set of action maps.
 ///
 /// Attached maps may use different action enums. Exactly one map is active at
@@ -72,12 +74,14 @@ pub const Processor = struct {
                 map.vtable.reset(map.vptr);
             }
             binding.map = map;
+            log.debug("replaced action map '{s}'", .{name});
             return;
         }
 
         const owned_name = try self.allocator.dupe(u8, name);
         errdefer self.allocator.free(owned_name);
         try self.bindings.append(self.allocator, .{ .name = owned_name, .map = map });
+        log.debug("attached action map '{s}'", .{name});
     }
 
     /// Removes an attached map.
@@ -98,6 +102,7 @@ pub const Processor = struct {
                 }
             }
             self.allocator.free(removed.name);
+            log.debug("detached action map '{s}'", .{name});
             return true;
         }
         return false;
@@ -116,8 +121,10 @@ pub const Processor = struct {
             }
             binding.map.vtable.reset(binding.map.vptr);
             self.active_index = index;
+            log.debug("activated action map '{s}'", .{name});
             return;
         }
+        log.err("cannot activate action map '{s}': no map with that name is attached", .{name});
         @panic("vfevents: no action map with the requested name is attached");
     }
 
@@ -125,6 +132,7 @@ pub const Processor = struct {
     pub fn selectNone(self: *Self) void {
         if (self.active_index) |active| {
             self.bindings.items[active].map.vtable.reset(self.bindings.items[active].map.vptr);
+            log.debug("deactivated action map '{s}'", .{self.bindings.items[active].name});
         }
         self.active_index = null;
     }

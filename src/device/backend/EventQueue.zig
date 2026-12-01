@@ -1,3 +1,7 @@
+const std = @import("std");
+
+const log = std.log.scoped(.vfevents);
+
 /// A fixed-capacity FIFO queue of events.
 ///
 /// When the queue is full, the oldest event is dropped.
@@ -18,6 +22,7 @@ pub fn EventQueue(comptime Event: type, comptime capacity: usize) type {
         /// Appends an event, dropping the oldest one when the queue is full.
         pub fn push(self: *Self, event: Event) void {
             if (self.len == capacity) {
+                log.warn("event queue overflow (capacity {d}): dropping the oldest event", .{capacity});
                 self.buffer[self.head] = event;
                 self.head = (self.head + 1) % capacity;
                 return;

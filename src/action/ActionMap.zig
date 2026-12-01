@@ -2,6 +2,8 @@ const std = @import("std");
 
 const processor_type = @import("Processor.zig");
 
+const log = std.log.scoped(.@"vfevents:action");
+
 const Processor = processor_type.Processor;
 
 /// Creates an action map: a set of named intents and their callbacks.
@@ -67,7 +69,8 @@ pub fn ActionMap(comptime Action: type) type {
         /// # Return
         /// `error.OutOfMemory` when the registration order cannot grow.
         pub fn register(self: *Self, registration: Registration) !void {
-            if (self.entries.get(registration.action) == null) {
+            const replacing = self.entries.get(registration.action) != null;
+            if (!replacing) {
                 try self.order.append(self.allocator, registration.action);
             }
             self.entries.set(registration.action, .{
@@ -75,6 +78,11 @@ pub fn ActionMap(comptime Action: type) type {
                 .then = registration.then,
                 .context = registration.context,
             });
+            if (replacing) {
+                log.debug("updated registration of action '{s}'", .{@tagName(registration.action)});
+            } else {
+                log.debug("registered action '{s}'", .{@tagName(registration.action)});
+            }
         }
 
         /// Removes the callbacks of an action.
@@ -90,6 +98,7 @@ pub fn ActionMap(comptime Action: type) type {
                     break;
                 }
             }
+            log.debug("unregistered action '{s}'", .{@tagName(action)});
             return true;
         }
 
@@ -146,6 +155,7 @@ pub fn ActionMap(comptime Action: type) type {
                 if (!next_states.contains(action)) continue;
                 const entry = self.entries.get(action) orelse continue;
                 const then = entry.then orelse continue;
+                log.debug("action '{s}' activated", .{@tagName(action)});
                 then(entry.context, processor);
             }
         }

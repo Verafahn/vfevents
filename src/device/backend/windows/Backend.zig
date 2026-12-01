@@ -4,6 +4,8 @@ const vfevents = @import("vfevents");
 const convert = @import("convert.zig");
 const win32 = @import("win32.zig");
 
+const log = std.log.scoped(.@"vfevents:windows");
+
 const ButtonState = vfevents.ButtonState;
 const Event = vfevents.Event;
 const EventQueue = vfevents.EventQueue;
@@ -53,23 +55,27 @@ pub const Backend = struct {
         };
 
         if (win32.setProp(self.hwnd, win32.backend_property, self) == 0) {
+            log.err("failed to set the backend property on window 0x{x}", .{@intFromPtr(self.hwnd)});
             self.* = undefined;
             @panic("vfevents: SetPropW failed");
         }
 
         const previous = win32.setWindowProc(self.hwnd, wndProc);
         if (previous == 0) {
+            log.err("failed to subclass the window procedure of window 0x{x}", .{@intFromPtr(self.hwnd)});
             _ = win32.removeProp(self.hwnd, win32.backend_property);
             self.* = undefined;
             @panic("vfevents: SetWindowLongPtrW failed");
         }
         self.previous_wnd_proc = @ptrFromInt(@as(usize, @bitCast(previous)));
+        log.debug("attached backend to window 0x{x}", .{@intFromPtr(self.hwnd)});
     }
 
     /// Detaches the backend and restores the previous window procedure.
     pub fn deinit(self: *Self) void {
         _ = win32.setWindowProc(self.hwnd, self.previous_wnd_proc);
         _ = win32.removeProp(self.hwnd, win32.backend_property);
+        log.debug("detached backend from window 0x{x}", .{@intFromPtr(self.hwnd)});
         self.* = undefined;
     }
 
@@ -132,8 +138,13 @@ pub const Backend = struct {
         wparam: win32.WPARAM,
         lparam: win32.LPARAM,
     ) callconv(.winapi) win32.LRESULT {
-        const pointer = win32.getProp(hwnd, win32.backend_property) orelse
+        const pointer = win32.getProp(hwnd, win32.backend_property) orelse {
+            log.warn(
+                "window procedure for window 0x{x} has no vfevents backend attached (message 0x{x})",
+                .{ @intFromPtr(hwnd), message },
+            );
             return win32.defWindowProc(hwnd, message, wparam, lparam);
+        };
         const self: *Self = @ptrCast(@alignCast(pointer));
 
         if (message == win32.wm_close) {

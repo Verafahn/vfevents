@@ -4,6 +4,8 @@ const vfevents = @import("vfevents");
 
 const convert = @import("convert.zig");
 
+const log = std.log.scoped(.@"vfevents:glfw");
+
 const Event = vfevents.Event;
 const EventQueue = vfevents.EventQueue;
 const EventSource = vfevents.EventSource;
@@ -100,6 +102,7 @@ pub const Backend = struct {
             },
         };
         glfw.glfwSetWindowUserPointer(glfw_window, self);
+        log.debug("attached backend to GLFW window 0x{x}", .{@intFromPtr(glfw_window)});
     }
 
     /// Detaches the backend and restores the window's previous callbacks and
@@ -126,6 +129,7 @@ pub const Backend = struct {
         _ = glfw.glfwSetKeyCallback(glfw_window, self.previous_callbacks.key);
         _ = glfw.glfwSetCharCallback(glfw_window, self.previous_callbacks.char);
 
+        log.debug("detached backend from GLFW window 0x{x}", .{@intFromPtr(glfw_window)});
         self.* = undefined;
     }
 
@@ -159,6 +163,7 @@ pub const Backend = struct {
             if (!present) {
                 if (previous.connected) {
                     previous.* = .{};
+                    log.info("gamepad {d} disconnected", .{id});
                     self.emit(.{ .gamepad = .{ .disconnected = id } });
                 }
                 continue;
@@ -166,6 +171,7 @@ pub const Backend = struct {
 
             if (!previous.connected) {
                 previous.* = .{ .connected = true };
+                log.info("gamepad {d} connected", .{id});
                 self.emit(.{ .gamepad = .{ .connected = id } });
             }
 
@@ -219,7 +225,11 @@ pub const Backend = struct {
     }
 
     fn fromWindow(handle: ?*glfw.GLFWwindow) ?*Self {
-        const pointer = glfw.glfwGetWindowUserPointer(handle) orelse return null;
+        const window = handle orelse return null;
+        const pointer = glfw.glfwGetWindowUserPointer(window) orelse {
+            log.warn("GLFW callback for window 0x{x} has no vfevents backend attached", .{@intFromPtr(window)});
+            return null;
+        };
         return @ptrCast(@alignCast(pointer));
     }
 
