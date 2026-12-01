@@ -2,9 +2,13 @@
     .name = .vfevents,
     .version = "0.0.1",
     .dependencies = .{
+        .translate_c = .{
+            .url = "https://codeberg.org/ziglang/translate-c/archive/2.0.2.tar.gz",
+            .hash = "translate_c-2.0.2-Q_BUWvBNBwBgPKQJPblip6M7AHNK_IPNPmyv4rSIQMQc",
+        },
         .glfw_zig = .{
-            .url = "https://github.com/tiawl/glfw.zig/archive/refs/tags/toolbox-2.3.1.tar.gz",
-            .hash = "glfw_zig-1.0.0-NrvYo089GgAB48V3Ke4W7dpQ3618LzQLH2Y_aOYm5jFG",
+            .url = "https://github.com/tiawl/glfw.zig/archive/refs/tags/vulkan.zig-v1.4.367.tar.gz",
+            .hash = "glfw_zig-1.0.0-NrvYo0o9GgCstvf_PtUHNmzTGsOXqhMhLzE82VPK05NW",
         },
     },
     .minimum_zig_version = "0.17.1",
