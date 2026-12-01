@@ -1,0 +1,16 @@
+.{
+    .name = .vfevents_example_action,
+    .version = "0.0.0",
+    .dependencies = .{
+        .vfevents = .{
+            .path = "../..",
+        },
+    },
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "src",
+        "build.zig",
+        "build.zig.zon",
+    },
+    .fingerprint = 0xaba75b7515bb7eea,
+}

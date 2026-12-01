@@ -16,6 +16,8 @@
     .minimum_zig_version = "0.17.1",
     .paths = .{
         "src",
+        "docs",
+        "README.md",
         "build.zig",
         "build.zig.zon",
     },

@@ -1,0 +1,16 @@
+.{
+    .name = .vfevents_example_windows_polling,
+    .version = "0.0.0",
+    .dependencies = .{
+        .vfevents = .{
+            .path = "../..",
+        },
+    },
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "src",
+        "build.zig",
+        "build.zig.zon",
+    },
+    .fingerprint = 0xc83b682be140b15f,
+}

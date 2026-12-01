@@ -1,0 +1,16 @@
+.{
+    .name = .vfevents_example_glfw_callbacks,
+    .version = "0.0.0",
+    .dependencies = .{
+        .vfevents = .{
+            .path = "../..",
+        },
+    },
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "src",
+        "build.zig",
+        "build.zig.zon",
+    },
+    .fingerprint = 0xb39e0f0ead70889a,
+}
