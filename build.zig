@@ -15,7 +15,7 @@ pub fn build(b: *std.Build) void {
 
     var glfw_module: ?*std.Build.Module = null;
     if (options.glfw) {
-        glfw_module = addGlfwBackend(b, .{
+        glfw_module = try addGlfwBackend(b, .{
             .target = target,
             .optimize = optimize,
             .core = core,
@@ -78,8 +78,8 @@ const BackendOptions = struct {
     core: *std.Build.Module,
 };
 
-fn addGlfwBackend(b: *std.Build, options: BackendOptions) ?*std.Build.Module {
-    const binding = addGlfwBinding(b, options) orelse return null;
+fn addGlfwBackend(b: *std.Build, options: BackendOptions) !?*std.Build.Module {
+    const binding = try addGlfwBinding(b, options) orelse return null;
 
     const module = b.addModule("vfevents_glfw", .{
         .root_source_file = b.path("src/device/backend/glfw/root.zig"),
@@ -95,16 +95,16 @@ const GlfwBinding = struct {
     module: *std.Build.Module,
 };
 
-fn addGlfwBinding(b: *std.Build, options: BackendOptions) ?GlfwBinding {
+fn addGlfwBinding(b: *std.Build, options: BackendOptions) !?GlfwBinding {
     const translate_c = b.lazyImport(@This(), "translate_c") orelse return null;
-    const glfw_dependency = b.dependency("glfw_zig", .{
+    const glfw_dependency = try b.dependencyLazy("glfw_zig", .{
         .target = options.target,
         .optimize = options.optimize,
     });
     const glfw_library = glfw_dependency.artifact("glfw");
 
     const translator = translate_c.Translator.init(
-        b.dependency("translate_c", .{}),
+        try b.dependencyLazy("translate_c", .{}),
         .{
             .name = "glfw",
             .c_source_file = glfw_dependency.path("glfw/include/GLFW/glfw3.h"),
