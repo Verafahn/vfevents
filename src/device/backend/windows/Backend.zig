@@ -4,16 +4,20 @@ const vfevents = @import("vfevents");
 const convert = @import("convert.zig");
 const win32 = @import("win32.zig");
 
+const ButtonState = vfevents.ButtonState;
+const Event = vfevents.Event;
 const EventQueue = vfevents.EventQueue;
-const Keyborad = vfevents.Keyboard;
-const Mouse = vfevents.Mouse;
-const Window = vfevents.Window;
+const EventSource = vfevents.EventSource;
+const KeyboardEvent = vfevents.KeyboardEvent;
+const MouseButton = vfevents.MouseButton;
+const MouseEvent = vfevents.MouseEvent;
+const WindowEvent = vfevents.WindowEvent;
 
 /// A Windows API event backend.
 ///
-/// One backend instance serves the window, keyboard, and mouse interfaces of
-/// one window. The caller owns the window; the backend subclasses its window
-/// procedure until `deinit`.
+/// One backend instance serves one event source for one window. The caller
+/// owns the window; the backend subclasses its window procedure until
+/// `deinit`. Gamepad events are not supported by this backend.
 pub const Backend = struct {
     const Self = @This();
 
@@ -25,13 +29,8 @@ pub const Backend = struct {
     hwnd: win32.HWND,
     previous_wnd_proc: win32.WNDPROC,
 
-    window_queue: EventQueue(Window.Event, 128) = .{},
-    keyboard_queue: EventQueue(Keyborad.Event, 256) = .{},
-    mouse_queue: EventQueue(Mouse.Event, 256) = .{},
-
-    window_listener: ?Window.Listener = null,
-    keyboard_listener: ?Keyborad.Listener = null,
-    mouse_listener: ?Mouse.Listener = null,
+    event_queue: EventQueue(Event, 512) = .{},
+    listener: ?EventSource.Listener = null,
 
     mouse_tracking: bool = false,
     pending_high_surrogate: ?u16 = null,
@@ -76,8 +75,8 @@ pub const Backend = struct {
 
     /// Dispatches all pending messages for the window.
     ///
-    /// Polling any interface calls this automatically. Applications that only
-    /// use listeners may call it explicitly from their message loop.
+    /// Polling the event source calls this automatically. Applications that
+    /// only use listeners may call it explicitly from their message loop.
     pub fn pump(self: *Self) void {
         var message: win32.MSG = undefined;
         while (win32.peekMessage(&message, self.hwnd, 0, 0, win32.pm_remove) != 0) {
@@ -86,91 +85,45 @@ pub const Backend = struct {
         }
     }
 
-    /// Returns the window event interface.
-    pub inline fn window(self: *Self) Window {
-        return .{ .vptr = self, .vtable = &window_vtable };
+    /// Returns the event source.
+    pub inline fn eventSource(self: *Self) EventSource {
+        return .{ .vptr = self, .vtable = &vtable };
     }
 
-    /// Returns the keyboard event interface.
-    pub inline fn keyboard(self: *Self) Keyborad {
-        return .{ .vptr = self, .vtable = &keyboard_vtable };
+    fn emit(self: *Self, event: Event) void {
+        self.event_queue.push(event);
+        if (self.listener) |listener| listener.callback(listener.context, event);
     }
 
-    /// Returns the mouse event interface.
-    pub inline fn mouse(self: *Self) Mouse {
-        return .{ .vptr = self, .vtable = &mouse_vtable };
+    fn emitWindow(self: *Self, event: WindowEvent) void {
+        self.emit(.{ .window = event });
     }
 
-    fn emitWindow(self: *Self, event: Window.Event) void {
-        self.window_queue.push(event);
-        if (self.window_listener) |listener| listener.callback(listener.context, event);
+    fn emitKeyboard(self: *Self, event: KeyboardEvent) void {
+        self.emit(.{ .keyboard = event });
     }
 
-    fn emitKeyboard(self: *Self, event: Keyborad.Event) void {
-        self.keyboard_queue.push(event);
-        if (self.keyboard_listener) |listener| listener.callback(listener.context, event);
+    fn emitMouse(self: *Self, event: MouseEvent) void {
+        self.emit(.{ .mouse = event });
     }
 
-    fn emitMouse(self: *Self, event: Mouse.Event) void {
-        self.mouse_queue.push(event);
-        if (self.mouse_listener) |listener| listener.callback(listener.context, event);
-    }
-
-    fn pollWindow(vptr: *anyopaque, out: *Window.Event, ret_addr: usize) bool {
+    fn poll(vptr: *anyopaque, out: *Event, ret_addr: usize) bool {
         _ = ret_addr;
         const self: *Self = @ptrCast(@alignCast(vptr));
         self.pump();
-        out.* = self.window_queue.pop() orelse return false;
+        out.* = self.event_queue.pop() orelse return false;
         return true;
     }
 
-    fn listenWindow(
+    fn listen(
         vptr: *anyopaque,
         context: ?*anyopaque,
-        handler: ?Window.Handler,
+        handler: ?EventSource.Handler,
         ret_addr: usize,
     ) void {
         _ = ret_addr;
         const self: *Self = @ptrCast(@alignCast(vptr));
-        self.window_listener = if (handler) |callback| .{ .context = context, .callback = callback } else null;
-    }
-
-    fn pollKeyboard(vptr: *anyopaque, out: *Keyborad.Event, ret_addr: usize) bool {
-        _ = ret_addr;
-        const self: *Self = @ptrCast(@alignCast(vptr));
-        self.pump();
-        out.* = self.keyboard_queue.pop() orelse return false;
-        return true;
-    }
-
-    fn listenKeyboard(
-        vptr: *anyopaque,
-        context: ?*anyopaque,
-        handler: ?Keyborad.Handler,
-        ret_addr: usize,
-    ) void {
-        _ = ret_addr;
-        const self: *Self = @ptrCast(@alignCast(vptr));
-        self.keyboard_listener = if (handler) |callback| .{ .context = context, .callback = callback } else null;
-    }
-
-    fn pollMouse(vptr: *anyopaque, out: *Mouse.Event, ret_addr: usize) bool {
-        _ = ret_addr;
-        const self: *Self = @ptrCast(@alignCast(vptr));
-        self.pump();
-        out.* = self.mouse_queue.pop() orelse return false;
-        return true;
-    }
-
-    fn listenMouse(
-        vptr: *anyopaque,
-        context: ?*anyopaque,
-        handler: ?Mouse.Handler,
-        ret_addr: usize,
-    ) void {
-        _ = ret_addr;
-        const self: *Self = @ptrCast(@alignCast(vptr));
-        self.mouse_listener = if (handler) |callback| .{ .context = context, .callback = callback } else null;
+        self.listener = if (handler) |callback| .{ .context = context, .callback = callback } else null;
     }
 
     fn wndProc(
@@ -287,7 +240,7 @@ pub const Backend = struct {
     }
 
     fn handleKey(self: *Self, message: win32.UINT, wparam: win32.WPARAM, lparam: usize) void {
-        const state: Keyborad.ButtonState = switch (message) {
+        const state: ButtonState = switch (message) {
             win32.wm_keyup, win32.wm_syskeyup => .release,
             else => if ((lparam & (@as(usize, 1) << 30)) != 0) .repeat else .press,
         };
@@ -343,7 +296,7 @@ pub const Backend = struct {
         } });
     }
 
-    fn emitMouseButton(self: *Self, button: Mouse.Button, state: Mouse.ButtonState) void {
+    fn emitMouseButton(self: *Self, button: MouseButton, state: ButtonState) void {
         self.emitMouse(.{ .button = .{
             .button = button,
             .state = state,
@@ -352,29 +305,19 @@ pub const Backend = struct {
     }
 
     fn handleXButton(self: *Self, message: win32.UINT, wparam: win32.WPARAM) void {
-        const button: Mouse.Button = switch (win32.word.high(wparam)) {
+        const button: MouseButton = switch (win32.word.high(wparam)) {
             win32.xbutton1 => .button_4,
             win32.xbutton2 => .button_5,
             else => return,
         };
-        const state: Mouse.ButtonState = if (message == win32.wm_xbuttondown) .press else .release;
+        const state: ButtonState = if (message == win32.wm_xbuttondown) .press else .release;
         self.emitMouseButton(button, state);
     }
 };
 
-const window_vtable: Window.VTable = .{
-    .poll = Backend.pollWindow,
-    .listen = Backend.listenWindow,
-};
-
-const keyboard_vtable: Keyborad.VTable = .{
-    .poll = Backend.pollKeyboard,
-    .listen = Backend.listenKeyboard,
-};
-
-const mouse_vtable: Mouse.VTable = .{
-    .poll = Backend.pollMouse,
-    .listen = Backend.listenMouse,
+const vtable: EventSource.VTable = .{
+    .poll = Backend.poll,
+    .listen = Backend.listen,
 };
 
 test {

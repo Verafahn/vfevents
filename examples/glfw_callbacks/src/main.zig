@@ -4,35 +4,27 @@ const glfw_backend = @import("vfevents_glfw");
 
 const glfw = glfw_backend.glfw;
 
-const WindowState = struct {
+const State = struct {
     close_requested: bool = false,
 };
 
-fn onWindow(context: ?*anyopaque, event: vfevents.Window.Event) void {
-    const state: *WindowState = @ptrCast(@alignCast(context.?));
-    if (event == .close_requested) state.close_requested = true;
-    std.debug.print("window: {s}\n", .{@tagName(event)});
-}
-
-fn onKeyboard(context: ?*anyopaque, event: vfevents.Keyboard.Event) void {
-    _ = context;
+fn onEvent(context: ?*anyopaque, event: vfevents.Event) void {
+    const state: *State = @ptrCast(@alignCast(context.?));
     switch (event) {
-        .key => |value| std.debug.print(
-            "keyboard: {s} {s}\n",
-            .{ @tagName(value.key), @tagName(value.state) },
-        ),
-        .text => |value| std.debug.print("text: U+{X}\n", .{value.codepoint}),
+        .window => |value| {
+            if (value == .close_requested) state.close_requested = true;
+            std.debug.print("window: {s}\n", .{@tagName(value)});
+        },
+        .keyboard => |value| switch (value) {
+            .key => |key| std.debug.print(
+                "keyboard: {s} {s}\n",
+                .{ @tagName(key.key), @tagName(key.state) },
+            ),
+            .text => |text| std.debug.print("text: U+{X}\n", .{text.codepoint}),
+        },
+        .mouse => |value| std.debug.print("mouse: {s}\n", .{@tagName(value)}),
+        .gamepad => |value| std.debug.print("gamepad: {s}\n", .{@tagName(value)}),
     }
-}
-
-fn onMouse(context: ?*anyopaque, event: vfevents.Mouse.Event) void {
-    _ = context;
-    std.debug.print("mouse: {s}\n", .{@tagName(event)});
-}
-
-fn onGamepad(context: ?*anyopaque, event: vfevents.Gamepad.Event) void {
-    _ = context;
-    std.debug.print("gamepad: {s}\n", .{@tagName(event)});
 }
 
 pub fn main() !void {
@@ -48,15 +40,11 @@ pub fn main() !void {
     backend.init(.{ .glfw_window = window });
     defer backend.deinit();
 
-    var window_state: WindowState = .{};
-
-    backend.window().setListener(.{ .context = &window_state, .callback = onWindow });
-    backend.keyboard().setListener(.{ .callback = onKeyboard });
-    backend.mouse().setListener(.{ .callback = onMouse });
-    backend.gamepad().setListener(.{ .callback = onGamepad });
+    var state: State = .{};
+    backend.eventSource().setListener(.{ .context = &state, .callback = onEvent });
 
     var frame: usize = 0;
-    while (frame < 180 and !window_state.close_requested) : (frame += 1) {
+    while (frame < 180 and !state.close_requested) : (frame += 1) {
         backend.pump();
         _ = glfw.glfwWaitEventsTimeout(1.0 / 60.0);
     }

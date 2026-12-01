@@ -102,30 +102,27 @@ pub fn main() !void {
     var backend: windows_backend.Backend = undefined;
     backend.init(.{ .hwnd = hwnd });
 
-    const window_events = backend.window();
-    const keyboard_events = backend.keyboard();
-    const mouse_events = backend.mouse();
+    const events = backend.eventSource();
 
     var frame: usize = 0;
     var close = false;
     while (frame < 180 and !close) : (frame += 1) {
-        while (window_events.pollEvent()) |event| {
-            std.debug.print("window: {s}\n", .{@tagName(event)});
-            if (event == .close_requested) close = true;
-        }
-
-        while (keyboard_events.pollEvent()) |event| {
+        while (events.pollEvent()) |event| {
             switch (event) {
-                .key => |value| std.debug.print(
-                    "keyboard: {s} {s}\n",
-                    .{ @tagName(value.key), @tagName(value.state) },
-                ),
-                .text => |value| std.debug.print("text: U+{X}\n", .{value.codepoint}),
+                .window => |value| {
+                    std.debug.print("window: {s}\n", .{@tagName(value)});
+                    if (value == .close_requested) close = true;
+                },
+                .keyboard => |value| switch (value) {
+                    .key => |key| std.debug.print(
+                        "keyboard: {s} {s}\n",
+                        .{ @tagName(key.key), @tagName(key.state) },
+                    ),
+                    .text => |text| std.debug.print("text: U+{X}\n", .{text.codepoint}),
+                },
+                .mouse => |value| std.debug.print("mouse: {s}\n", .{@tagName(value)}),
+                .gamepad => {},
             }
-        }
-
-        while (mouse_events.pollEvent()) |event| {
-            std.debug.print("mouse: {s}\n", .{@tagName(event)});
         }
 
         sleep(16);

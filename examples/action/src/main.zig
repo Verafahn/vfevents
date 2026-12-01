@@ -66,42 +66,38 @@ fn thenQuit(context: ?*anyopaque, processor: *Processor) void {
     std.debug.print("  [action] quit\n", .{});
 }
 
-/// An in-memory implementation of one event interface.
-fn Mock(comptime Interface: type) type {
-    return struct {
-        const Self = @This();
+/// An in-memory event source.
+const Mock = struct {
+    events: []const vfevents.Event = &.{},
+    index: usize = 0,
+    listener: ?vfevents.EventSource.Listener = null,
 
-        events: []const Interface.Event = &.{},
-        index: usize = 0,
-        listener: ?Interface.Listener = null,
+    fn interface(self: *@This()) vfevents.EventSource {
+        return .{ .vptr = self, .vtable = &vtable };
+    }
 
-        fn interface(self: *Self) Interface {
-            return .{ .vptr = self, .vtable = &vtable };
-        }
+    fn poll(vptr: *anyopaque, out: *vfevents.Event, ret_addr: usize) bool {
+        _ = ret_addr;
+        const self: *@This() = @ptrCast(@alignCast(vptr));
+        if (self.index == self.events.len) return false;
+        out.* = self.events[self.index];
+        self.index += 1;
+        return true;
+    }
 
-        fn poll(vptr: *anyopaque, out: *Interface.Event, ret_addr: usize) bool {
-            _ = ret_addr;
-            const self: *Self = @ptrCast(@alignCast(vptr));
-            if (self.index == self.events.len) return false;
-            out.* = self.events[self.index];
-            self.index += 1;
-            return true;
-        }
+    fn listen(
+        vptr: *anyopaque,
+        context: ?*anyopaque,
+        handler: ?vfevents.EventSource.Handler,
+        ret_addr: usize,
+    ) void {
+        _ = ret_addr;
+        const self: *@This() = @ptrCast(@alignCast(vptr));
+        self.listener = if (handler) |callback| .{ .context = context, .callback = callback } else null;
+    }
 
-        fn listen(
-            vptr: *anyopaque,
-            context: ?*anyopaque,
-            handler: ?Interface.Handler,
-            ret_addr: usize,
-        ) void {
-            _ = ret_addr;
-            const self: *Self = @ptrCast(@alignCast(vptr));
-            self.listener = if (handler) |callback| .{ .context = context, .callback = callback } else null;
-        }
-
-        const vtable: Interface.VTable = .{ .poll = poll, .listen = listen };
-    };
-}
+    const vtable: vfevents.EventSource.VTable = .{ .poll = poll, .listen = listen };
+};
 
 fn printActions(processor: *Processor) void {
     std.debug.print(
@@ -131,71 +127,65 @@ pub fn main() !void {
 
     {
         std.debug.print("frame 1: press space\n", .{});
-        var events = [_]vfevents.Keyboard.Event{.{
-            .key = .{ .key = .space, .state = .press, .modifiers = .{} },
+        var events = [_]vfevents.Event{.{
+            .keyboard = .{ .key = .{ .key = .space, .state = .press, .modifiers = .{} } },
         }};
-        var keyboard: Mock(vfevents.Keyboard) = .{ .events = &events };
-        processor.process(.{ .keyboard = keyboard.interface() });
+        var source: Mock = .{ .events = &events };
+        processor.process(source.interface());
         printActions(&processor);
     }
 
     {
         std.debug.print("frame 2: press A\n", .{});
-        var events = [_]vfevents.Keyboard.Event{.{
-            .key = .{ .key = .a, .state = .press, .modifiers = .{} },
+        var events = [_]vfevents.Event{.{
+            .keyboard = .{ .key = .{ .key = .a, .state = .press, .modifiers = .{} } },
         }};
-        var keyboard: Mock(vfevents.Keyboard) = .{ .events = &events };
-        processor.process(.{ .keyboard = keyboard.interface() });
+        var source: Mock = .{ .events = &events };
+        processor.process(source.interface());
         printActions(&processor);
     }
 
     {
         std.debug.print("frame 3: release A\n", .{});
-        var events = [_]vfevents.Keyboard.Event{.{
-            .key = .{ .key = .a, .state = .release, .modifiers = .{} },
+        var events = [_]vfevents.Event{.{
+            .keyboard = .{ .key = .{ .key = .a, .state = .release, .modifiers = .{} } },
         }};
-        var keyboard: Mock(vfevents.Keyboard) = .{ .events = &events };
-        processor.process(.{ .keyboard = keyboard.interface() });
+        var source: Mock = .{ .events = &events };
+        processor.process(source.interface());
         printActions(&processor);
     }
 
     {
         std.debug.print("frame 4: connect gamepad and press A\n", .{});
-        var events = [_]vfevents.Gamepad.Event{
-            .{ .connected = 0 },
-            .{ .button = .{ .id = 0, .button = .a, .state = .press } },
+        var events = [_]vfevents.Event{
+            .{ .gamepad = .{ .connected = 0 } },
+            .{ .gamepad = .{ .button = .{ .id = 0, .button = .a, .state = .press } } },
         };
-        var gamepad: Mock(vfevents.Gamepad) = .{ .events = &events };
-        processor.process(.{ .gamepad = gamepad.interface() });
+        var source: Mock = .{ .events = &events };
+        processor.process(source.interface());
         printActions(&processor);
     }
 
     {
         std.debug.print("frame 5: tilt the left stick\n", .{});
-        var events = [_]vfevents.Gamepad.Event{
-            .{ .button = .{ .id = 0, .button = .a, .state = .release } },
-            .{ .axis = .{ .id = 0, .axis = .left_x, .value = -0.75 } },
+        var events = [_]vfevents.Event{
+            .{ .gamepad = .{ .button = .{ .id = 0, .button = .a, .state = .release } } },
+            .{ .gamepad = .{ .axis = .{ .id = 0, .axis = .left_x, .value = -0.75 } } },
         };
-        var gamepad: Mock(vfevents.Gamepad) = .{ .events = &events };
-        processor.process(.{ .gamepad = gamepad.interface() });
+        var source: Mock = .{ .events = &events };
+        processor.process(source.interface());
         printActions(&processor);
     }
 
     {
         std.debug.print("frame 6: resize and move the mouse\n", .{});
-        var window_events = [_]vfevents.Window.Event{
-            .{ .resized = .{ .width = 1280, .height = 720 } },
+        var events = [_]vfevents.Event{
+            .{ .window = .{ .resized = .{ .width = 1280, .height = 720 } } },
+            .{ .mouse = .{ .moved = .{ .x = 320, .y = 240 } } },
+            .{ .mouse = .{ .scrolled = .{ .x_offset = 0, .y_offset = 1 } } },
         };
-        var mouse_events = [_]vfevents.Mouse.Event{
-            .{ .moved = .{ .x = 320, .y = 240 } },
-            .{ .scrolled = .{ .x_offset = 0, .y_offset = 1 } },
-        };
-        var window: Mock(vfevents.Window) = .{ .events = &window_events };
-        var mouse: Mock(vfevents.Mouse) = .{ .events = &mouse_events };
-        processor.process(.{
-            .window = window.interface(),
-            .mouse = mouse.interface(),
-        });
+        var source: Mock = .{ .events = &events };
+        processor.process(source.interface());
         const input = processor.input();
         std.debug.print(
             "  input: size={}x{} mouse=({d}, {d}) scroll={d}\n",
@@ -212,11 +202,11 @@ pub fn main() !void {
 
     {
         std.debug.print("frame 7: press escape\n", .{});
-        var events = [_]vfevents.Keyboard.Event{.{
-            .key = .{ .key = .escape, .state = .press, .modifiers = .{} },
+        var events = [_]vfevents.Event{.{
+            .keyboard = .{ .key = .{ .key = .escape, .state = .press, .modifiers = .{} } },
         }};
-        var keyboard: Mock(vfevents.Keyboard) = .{ .events = &events };
-        processor.process(.{ .keyboard = keyboard.interface() });
+        var source: Mock = .{ .events = &events };
+        processor.process(source.interface());
         printActions(&processor);
     }
 }

@@ -1,19 +1,20 @@
 # vfevents
 
-`vfevents` provides backend-agnostic input event interfaces and a small action
+`vfevents` provides a backend-agnostic input event interface and a small action
 mapping layer for Zig applications. The same application code can poll or
 receive window, keyboard, mouse, and gamepad events from different backends
 without importing backend-specific types.
 
 ## Features
 
-- Four event interfaces: window, keyboard, mouse, and gamepad.
+- One event interface for window, keyboard, mouse, and gamepad events, with a
+  top-level `union(enum)` distinguishing the device kind.
 - Polling and callback delivery with identical semantics across backends.
-- Optional GLFW backend for all four interfaces.
+- Optional GLFW backend for all four event kinds.
 - Optional Windows API backend for window, keyboard, and mouse events.
 - `ActionMap` and `Processor` for mapping accumulated input to named intents;
   one processor can hold maps with different action enums.
-- No dependencies in the interfaces themselves; backends are optional.
+- No dependencies in the interface itself; backends are optional.
 
 ## Requirements
 
@@ -64,21 +65,24 @@ pub fn main() !void {
     backend.init(.{ .glfw_window = window });
     defer backend.deinit();
 
-    const window_events = backend.window();
-    const keyboard_events = backend.keyboard();
+    const events = backend.eventSource();
 
     var running = true;
     while (running) {
-        while (window_events.pollEvent()) |event| {
-            if (event == .close_requested) running = false;
-        }
-        while (keyboard_events.pollEvent()) |event| {
+        while (events.pollEvent()) |event| {
             switch (event) {
-                .key => |key| std.debug.print(
-                    "{s} {s}\n",
-                    .{ @tagName(key.key), @tagName(key.state) },
-                ),
-                .text => {},
+                .window => |value| {
+                    if (value == .close_requested) running = false;
+                },
+                .keyboard => |value| switch (value) {
+                    .key => |key| std.debug.print(
+                        "{s} {s}\n",
+                        .{ @tagName(key.key), @tagName(key.state) },
+                    ),
+                    .text => {},
+                },
+                .mouse => {},
+                .gamepad => {},
             }
         }
         _ = glfw.glfwWaitEventsTimeout(1.0 / 60.0);

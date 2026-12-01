@@ -3,10 +3,11 @@ const glfw = @import("glfw");
 const vfevents = @import("vfevents");
 
 const ButtonState = vfevents.ButtonState;
-const Gamepad = vfevents.Gamepad;
+const GamepadAxis = vfevents.GamepadAxis;
+const GamepadButton = vfevents.GamepadButton;
 const Key = vfevents.Key;
 const Modifiers = vfevents.Modifiers;
-const Mouse = vfevents.Mouse;
+const MouseButton = vfevents.MouseButton;
 
 /// Window-related conversions.
 pub const window = struct {
@@ -52,24 +53,24 @@ pub const modifiers = struct {
 /// Mouse button conversions.
 pub const mouse_button = struct {
     /// Converts a GLFW mouse button token to an interface button.
-    pub inline fn fromGlfw(value: c_int) ?Mouse.Button {
+    pub inline fn fromGlfw(value: c_int) ?MouseButton {
         if (value < 0) return null;
-        return std.enums.fromInt(Mouse.Button, value);
+        return std.enums.fromInt(MouseButton, value);
     }
 };
 
 /// Gamepad button conversions.
 pub const gamepad_button = struct {
     /// Converts a GLFW gamepad button token to an interface button.
-    pub inline fn fromGlfw(value: usize) ?Gamepad.Button {
-        return std.enums.fromInt(Gamepad.Button, value);
+    pub inline fn fromGlfw(value: usize) ?GamepadButton {
+        return std.enums.fromInt(GamepadButton, value);
     }
 };
 
 /// Gamepad axis conversions.
 pub const gamepad_axis = struct {
     /// Converts a GLFW gamepad axis token to an interface axis.
-    pub inline fn fromGlfw(value: usize) ?Gamepad.Axis {
-        return std.enums.fromInt(Gamepad.Axis, value);
+    pub inline fn fromGlfw(value: usize) ?GamepadAxis {
+        return std.enums.fromInt(GamepadAxis, value);
     }
 };

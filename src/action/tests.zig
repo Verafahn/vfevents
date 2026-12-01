@@ -1,21 +1,24 @@
 const std = @import("std");
 
 const action_map_type = @import("ActionMap.zig");
+const event_source_type = @import("../device/EventSource.zig");
+const event_type = @import("../device/Event.zig");
 const processor_type = @import("Processor.zig");
-const keyborad_interface = @import("../device/Keyborad.zig");
 
+const Event = event_type.Event;
+const EventSource = event_source_type;
 const Processor = processor_type.Processor;
 
-const MockKeyboard = struct {
-    events: [4]keyborad_interface.Event = undefined,
+const MockEvents = struct {
+    events: [4]Event = undefined,
     index: usize = 0,
     len: usize = 0,
 
-    fn interface(self: *@This()) keyborad_interface {
+    fn interface(self: *@This()) EventSource {
         return .{ .vptr = self, .vtable = &vtable };
     }
 
-    fn mockPoll(vptr: *anyopaque, out: *keyborad_interface.Event, ret_addr: usize) bool {
+    fn mockPoll(vptr: *anyopaque, out: *Event, ret_addr: usize) bool {
         _ = ret_addr;
         const self: *@This() = @ptrCast(@alignCast(vptr));
         if (self.index == self.len) return false;
@@ -27,7 +30,7 @@ const MockKeyboard = struct {
     fn mockListen(
         vptr: *anyopaque,
         context: ?*anyopaque,
-        handler: ?keyborad_interface.Handler,
+        handler: ?EventSource.Handler,
         ret_addr: usize,
     ) void {
         _ = vptr;
@@ -36,7 +39,7 @@ const MockKeyboard = struct {
         _ = ret_addr;
     }
 
-    const vtable: keyborad_interface.VTable = .{ .poll = mockPoll, .listen = mockListen };
+    const vtable: EventSource.VTable = .{ .poll = mockPoll, .listen = mockListen };
 };
 
 test "processor evaluates actions in registration order" {
@@ -90,15 +93,15 @@ test "processor evaluates actions in registration order" {
     try processor.attach(map.asMapRef(), "gameplay");
     processor.select("gameplay");
 
-    var keyboard: MockKeyboard = .{};
-    keyboard.events[0] = .{ .key = .{
+    var source: MockEvents = .{};
+    source.events[0] = .{ .keyboard = .{ .key = .{
         .key = .space,
         .state = .press,
         .modifiers = .{},
-    } };
-    keyboard.len = 1;
+    } } };
+    source.len = 1;
 
-    processor.process(.{ .keyboard = keyboard.interface() });
+    processor.process(source.interface());
 
     try std.testing.expect(processor.action("jump"));
     try std.testing.expect(processor.actionOf(Action, .jump));
@@ -107,9 +110,9 @@ test "processor evaluates actions in registration order" {
     try std.testing.expectEqual(Action.run, context.order[0]);
     try std.testing.expectEqual(Action.jump, context.order[1]);
 
-    keyboard.index = 0;
-    keyboard.len = 0;
-    processor.process(.{ .keyboard = keyboard.interface() });
+    source.index = 0;
+    source.len = 0;
+    processor.process(source.interface());
     try std.testing.expect(!processor.action("jump"));
     try std.testing.expect(!processor.action("run"));
     try std.testing.expect(!processor.action("unknown"));
@@ -143,7 +146,7 @@ test "processor supports maps with different action enums" {
     try processor.attach(menu_map.asMapRef(), "menu");
 
     processor.select("game");
-    processor.process(.{});
+    processor.process(null);
     try std.testing.expect(processor.action("jump"));
     try std.testing.expect(processor.action("run"));
     try std.testing.expect(!processor.action("resume_game"));
@@ -151,7 +154,7 @@ test "processor supports maps with different action enums" {
 
     processor.select("menu");
     try std.testing.expect(!processor.action("jump"));
-    processor.process(.{});
+    processor.process(null);
     try std.testing.expect(!processor.action("jump"));
     try std.testing.expect(processor.action("resume_game"));
     try std.testing.expect(processor.action("quit"));

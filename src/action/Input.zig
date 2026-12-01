@@ -1,11 +1,22 @@
 const std = @import("std");
 
-const gamepad_interface = @import("../device/Gamepad.zig");
-const keyborad_interface = @import("../device/Keyborad.zig");
-const mouse_interface = @import("../device/Mouse.zig");
-const window_interface = @import("../device/Window.zig");
+const event_type = @import("../device/Event.zig");
+const gamepad_event = @import("../device/GamepadEvent.zig");
+const keyboard_event = @import("../device/KeyboardEvent.zig");
+const key_type = @import("../device/Key.zig");
+const modifiers_type = @import("../device/Modifiers.zig");
+const mouse_event = @import("../device/MouseEvent.zig");
+const window_event = @import("../device/WindowEvent.zig");
 
-const gamepad_axis_count = @typeInfo(gamepad_interface.Axis).@"enum".field_names.len;
+const Event = event_type.Event;
+const GamepadEvent = gamepad_event.GamepadEvent;
+const KeyboardEvent = keyboard_event.KeyboardEvent;
+const Key = key_type.Key;
+const Modifiers = modifiers_type.Modifiers;
+const MouseEvent = mouse_event.MouseEvent;
+const WindowEvent = window_event.WindowEvent;
+
+const gamepad_axis_count = @typeInfo(gamepad_event.Axis).@"enum".field_names.len;
 
 /// The accumulated input state of one frame.
 ///
@@ -25,8 +36,17 @@ pub const Input = struct {
         self.gamepad.beginFrame();
     }
 
-    /// Applies a window event to the state.
-    pub fn applyWindow(self: *Input, event: window_interface.Event) void {
+    /// Applies an input event to the state.
+    pub fn apply(self: *Input, event: Event) void {
+        switch (event) {
+            .window => |value| self.applyWindow(value),
+            .keyboard => |value| self.applyKeyboard(value),
+            .mouse => |value| self.applyMouse(value),
+            .gamepad => |value| self.applyGamepad(value),
+        }
+    }
+
+    fn applyWindow(self: *Input, event: WindowEvent) void {
         switch (event) {
             .close_requested => self.window.close_requested = true,
             .focus_gained => {
@@ -67,8 +87,7 @@ pub const Input = struct {
         }
     }
 
-    /// Applies a keyboard event to the state.
-    pub fn applyKeyboard(self: *Input, event: keyborad_interface.Event) void {
+    fn applyKeyboard(self: *Input, event: KeyboardEvent) void {
         switch (event) {
             .key => |value| {
                 self.keyboard.modifiers = value.modifiers;
@@ -91,8 +110,7 @@ pub const Input = struct {
         }
     }
 
-    /// Applies a mouse event to the state.
-    pub fn applyMouse(self: *Input, event: mouse_interface.Event) void {
+    fn applyMouse(self: *Input, event: MouseEvent) void {
         switch (event) {
             .moved => |value| {
                 self.mouse.x = value.x;
@@ -127,21 +145,18 @@ pub const Input = struct {
         }
     }
 
-    /// Applies a gamepad event to the state.
-    ///
-    /// Events whose device index is not below `Gamepad.max_devices` are ignored.
-    pub fn applyGamepad(self: *Input, event: gamepad_interface.Event) void {
+    fn applyGamepad(self: *Input, event: GamepadEvent) void {
         switch (event) {
             .connected => |id| {
-                if (id >= gamepad_interface.max_devices) return;
+                if (id >= gamepad_event.max_devices) return;
                 self.gamepad.devices[id] = .{ .connected = true };
             },
             .disconnected => |id| {
-                if (id >= gamepad_interface.max_devices) return;
+                if (id >= gamepad_event.max_devices) return;
                 self.gamepad.devices[id] = .{};
             },
             .button => |value| {
-                if (value.id >= gamepad_interface.max_devices) return;
+                if (value.id >= gamepad_event.max_devices) return;
                 const device = &self.gamepad.devices[value.id];
                 switch (value.state) {
                     .press => {
@@ -156,7 +171,7 @@ pub const Input = struct {
                 }
             },
             .axis => |value| {
-                if (value.id >= gamepad_interface.max_devices) return;
+                if (value.id >= gamepad_event.max_devices) return;
                 self.gamepad.devices[value.id].axes[@backingInt(value.axis)] = value.value;
             },
         }
@@ -207,11 +222,11 @@ pub const WindowState = struct {
 
 /// The last known keyboard state.
 pub const KeyboardState = struct {
-    down: std.EnumSet(keyborad_interface.Key) = .empty,
-    pressed: std.EnumSet(keyborad_interface.Key) = .empty,
-    released: std.EnumSet(keyborad_interface.Key) = .empty,
-    repeated: std.EnumSet(keyborad_interface.Key) = .empty,
-    modifiers: keyborad_interface.Modifiers = .{},
+    down: std.EnumSet(Key) = .empty,
+    pressed: std.EnumSet(Key) = .empty,
+    released: std.EnumSet(Key) = .empty,
+    repeated: std.EnumSet(Key) = .empty,
+    modifiers: Modifiers = .{},
 
     /// Clears all transient state.
     pub inline fn beginFrame(self: *KeyboardState) void {
@@ -221,32 +236,32 @@ pub const KeyboardState = struct {
     }
 
     /// Returns whether the key is currently held.
-    pub inline fn isDown(self: KeyboardState, key: keyborad_interface.Key) bool {
+    pub inline fn isDown(self: KeyboardState, key: Key) bool {
         return self.down.contains(key);
     }
 
     /// Returns whether the key was pressed in the current frame.
-    pub inline fn wasPressed(self: KeyboardState, key: keyborad_interface.Key) bool {
+    pub inline fn wasPressed(self: KeyboardState, key: Key) bool {
         return self.pressed.contains(key);
     }
 
     /// Returns whether the key was released in the current frame.
-    pub inline fn wasReleased(self: KeyboardState, key: keyborad_interface.Key) bool {
+    pub inline fn wasReleased(self: KeyboardState, key: Key) bool {
         return self.released.contains(key);
     }
 
     /// Returns whether the key auto-repeated in the current frame.
-    pub inline fn wasRepeated(self: KeyboardState, key: keyborad_interface.Key) bool {
+    pub inline fn wasRepeated(self: KeyboardState, key: Key) bool {
         return self.repeated.contains(key);
     }
 };
 
 /// The last known mouse state.
 pub const MouseState = struct {
-    down: std.EnumSet(mouse_interface.Button) = .empty,
-    pressed: std.EnumSet(mouse_interface.Button) = .empty,
-    released: std.EnumSet(mouse_interface.Button) = .empty,
-    modifiers: mouse_interface.Modifiers = .{},
+    down: std.EnumSet(mouse_event.Button) = .empty,
+    pressed: std.EnumSet(mouse_event.Button) = .empty,
+    released: std.EnumSet(mouse_event.Button) = .empty,
+    modifiers: Modifiers = .{},
     /// The cursor position in screen coordinates.
     x: f64 = 0,
     y: f64 = 0,
@@ -271,17 +286,17 @@ pub const MouseState = struct {
     }
 
     /// Returns whether the button is currently held.
-    pub inline fn isDown(self: MouseState, button: mouse_interface.Button) bool {
+    pub inline fn isDown(self: MouseState, button: mouse_event.Button) bool {
         return self.down.contains(button);
     }
 
     /// Returns whether the button was pressed in the current frame.
-    pub inline fn wasPressed(self: MouseState, button: mouse_interface.Button) bool {
+    pub inline fn wasPressed(self: MouseState, button: mouse_event.Button) bool {
         return self.pressed.contains(button);
     }
 
     /// Returns whether the button was released in the current frame.
-    pub inline fn wasReleased(self: MouseState, button: mouse_interface.Button) bool {
+    pub inline fn wasReleased(self: MouseState, button: mouse_event.Button) bool {
         return self.released.contains(button);
     }
 };
@@ -289,9 +304,9 @@ pub const MouseState = struct {
 /// The last known state of one gamepad.
 pub const GamepadState = struct {
     connected: bool = false,
-    down: std.EnumSet(gamepad_interface.Button) = .empty,
-    pressed: std.EnumSet(gamepad_interface.Button) = .empty,
-    released: std.EnumSet(gamepad_interface.Button) = .empty,
+    down: std.EnumSet(gamepad_event.Button) = .empty,
+    pressed: std.EnumSet(gamepad_event.Button) = .empty,
+    released: std.EnumSet(gamepad_event.Button) = .empty,
     axes: [gamepad_axis_count]f32 = @splat(0),
 
     /// Clears all transient state.
@@ -301,29 +316,29 @@ pub const GamepadState = struct {
     }
 
     /// Returns whether the button is currently held.
-    pub inline fn isDown(self: GamepadState, button: gamepad_interface.Button) bool {
+    pub inline fn isDown(self: GamepadState, button: gamepad_event.Button) bool {
         return self.down.contains(button);
     }
 
     /// Returns whether the button was pressed in the current frame.
-    pub inline fn wasPressed(self: GamepadState, button: gamepad_interface.Button) bool {
+    pub inline fn wasPressed(self: GamepadState, button: gamepad_event.Button) bool {
         return self.pressed.contains(button);
     }
 
     /// Returns whether the button was released in the current frame.
-    pub inline fn wasReleased(self: GamepadState, button: gamepad_interface.Button) bool {
+    pub inline fn wasReleased(self: GamepadState, button: gamepad_event.Button) bool {
         return self.released.contains(button);
     }
 
     /// Returns the current value of an axis.
-    pub inline fn axis(self: GamepadState, value: gamepad_interface.Axis) f32 {
+    pub inline fn axis(self: GamepadState, value: gamepad_event.Axis) f32 {
         return self.axes[@backingInt(value)];
     }
 };
 
 /// The last known state of all gamepads.
 pub const GamepadInput = struct {
-    devices: [gamepad_interface.max_devices]GamepadState = @splat(.{}),
+    devices: [gamepad_event.max_devices]GamepadState = @splat(.{}),
 
     /// Clears all transient state.
     pub fn beginFrame(self: *GamepadInput) void {
@@ -333,9 +348,9 @@ pub const GamepadInput = struct {
     /// Returns the state of the gamepad with the given index.
     ///
     /// # Panic
-    /// `id` is not below `Gamepad.max_devices`.
+    /// `id` is not below `max_gamepads`.
     pub inline fn device(self: *const GamepadInput, id: u8) *const GamepadState {
-        std.debug.assert(id < gamepad_interface.max_devices);
+        std.debug.assert(id < gamepad_event.max_devices);
         return &self.devices[id];
     }
 };

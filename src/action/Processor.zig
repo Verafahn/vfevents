@@ -1,15 +1,12 @@
 const std = @import("std");
 
+const event_source_type = @import("../device/EventSource.zig");
 const input_type = @import("Input.zig");
-const gamepad_interface = @import("../device/Gamepad.zig");
-const keyborad_interface = @import("../device/Keyborad.zig");
-const mouse_interface = @import("../device/Mouse.zig");
-const window_interface = @import("../device/Window.zig");
 
 /// An event processor that drives a set of action maps.
 ///
 /// Attached maps may use different action enums. Exactly one map is active at
-/// a time; `process` drains the given interfaces, updates `input`, and
+/// a time; `process` drains the given event source, updates `input`, and
 /// evaluates the active map. Actions are queried by name or by a typed action
 /// value against the active map.
 pub const Processor = struct {
@@ -32,16 +29,8 @@ pub const Processor = struct {
     };
 
     pub const Input = input_type.Input;
-
-    /// The interfaces polled by `process`.
-    ///
-    /// A `null` interface is disabled for that call.
-    pub const Sources = struct {
-        window: ?window_interface = null,
-        keyboard: ?keyborad_interface = null,
-        mouse: ?mouse_interface = null,
-        gamepad: ?gamepad_interface = null,
-    };
+    /// The event source polled by `process`.
+    pub const EventSource = event_source_type;
 
     const Binding = struct {
         name: []u8,
@@ -187,25 +176,20 @@ pub const Processor = struct {
         return &self.input_state;
     }
 
-    /// Polls all enabled interfaces, updates the input state, and evaluates
-    /// the active map.
+    /// Polls the event source, updates the input state, and evaluates the
+    /// active map.
+    ///
+    /// # Arguments
+    /// - `source`: the event source to drain, or `null` to only evaluate the
+    ///   active map against the current input state.
     ///
     /// Activation callbacks run in registration order after all events of
     /// the frame have been applied.
-    pub fn process(self: *Self, sources: Sources) void {
+    pub fn process(self: *Self, source: ?EventSource) void {
         self.input_state.beginFrame();
 
-        if (sources.window) |source| {
-            while (source.pollEvent()) |event| self.input_state.applyWindow(event);
-        }
-        if (sources.keyboard) |source| {
-            while (source.pollEvent()) |event| self.input_state.applyKeyboard(event);
-        }
-        if (sources.mouse) |source| {
-            while (source.pollEvent()) |event| self.input_state.applyMouse(event);
-        }
-        if (sources.gamepad) |source| {
-            while (source.pollEvent()) |event| self.input_state.applyGamepad(event);
+        if (source) |events| {
+            while (events.pollEvent()) |event| self.input_state.apply(event);
         }
 
         if (self.active_index) |index| {

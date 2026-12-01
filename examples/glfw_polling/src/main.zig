@@ -17,34 +17,26 @@ pub fn main() !void {
     backend.init(.{ .glfw_window = window });
     defer backend.deinit();
 
-    const window_events = backend.window();
-    const keyboard_events = backend.keyboard();
-    const mouse_events = backend.mouse();
-    const gamepad_events = backend.gamepad();
+    const events = backend.eventSource();
 
     var frame: usize = 0;
     outer: while (frame < 180) : (frame += 1) {
-        while (window_events.pollEvent()) |event| {
-            std.debug.print("window: {s}\n", .{@tagName(event)});
-            if (event == .close_requested) break :outer;
-        }
-
-        while (keyboard_events.pollEvent()) |event| {
+        while (events.pollEvent()) |event| {
             switch (event) {
-                .key => |value| std.debug.print(
-                    "keyboard: {s} {s}\n",
-                    .{ @tagName(value.key), @tagName(value.state) },
-                ),
-                .text => |value| std.debug.print("text: U+{X}\n", .{value.codepoint}),
+                .window => |value| {
+                    std.debug.print("window: {s}\n", .{@tagName(value)});
+                    if (value == .close_requested) break :outer;
+                },
+                .keyboard => |value| switch (value) {
+                    .key => |key| std.debug.print(
+                        "keyboard: {s} {s}\n",
+                        .{ @tagName(key.key), @tagName(key.state) },
+                    ),
+                    .text => |text| std.debug.print("text: U+{X}\n", .{text.codepoint}),
+                },
+                .mouse => |value| std.debug.print("mouse: {s}\n", .{@tagName(value)}),
+                .gamepad => |value| std.debug.print("gamepad: {s}\n", .{@tagName(value)}),
             }
-        }
-
-        while (mouse_events.pollEvent()) |event| {
-            std.debug.print("mouse: {s}\n", .{@tagName(event)});
-        }
-
-        while (gamepad_events.pollEvent()) |event| {
-            std.debug.print("gamepad: {s}\n", .{@tagName(event)});
         }
 
         _ = glfw.glfwWaitEventsTimeout(1.0 / 60.0);

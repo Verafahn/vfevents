@@ -1,9 +1,9 @@
 # Backends
 
-Backends are optional modules. They share one instance across the interfaces
-they support, and they never own the native window. The application creates and
-destroys the native window; the backend attaches to it and restores native
-state on `deinit`.
+Backends are optional modules. Each backend instance produces one event source
+through `backend.eventSource()`, and backends never own the native window. The
+application creates and destroys the native window; the backend attaches to it
+and restores native state on `deinit`.
 
 ## GLFW backend
 
@@ -35,7 +35,7 @@ GLFW callbacks or a user pointer while the backend is attached.
 
 Event pumping:
 
-- Polling any interface calls `glfwPollEvents` and samples gamepads.
+- Polling the event source calls `glfwPollEvents` and samples gamepads.
 - Callback-only applications should call `backend.pump()` from their loop.
 - `glfwPollEvents` also dispatches the backend's GLFW callbacks, so calling it
   directly delivers callback events; call `backend.pump()` to additionally
@@ -48,7 +48,7 @@ Gamepads:
   ignored.
 - Connection, button, and axis events are synthesized by sampling at each
   pump. Axis events are emitted whenever the sampled value changes.
-- `Gamepad.max_devices` matches GLFW's joystick slot count.
+- `max_gamepads` matches GLFW's joystick slot count.
 
 `close_requested` is reported as an event. The GLFW backend does not set the
 window's should-close flag; the application decides whether to close or
@@ -60,8 +60,8 @@ Module: `vfevents_windows`. Build option: `-Dwindows=true`, only valid for
 Windows targets. Enabled by default on Windows when `vfevents` is the root
 project.
 
-The backend provides the window, keyboard, and mouse interfaces. It has no
-gamepad interface.
+The backend delivers window, keyboard, and mouse event kinds through the
+event source. It has no gamepad events.
 
 Lifecycle:
 
@@ -78,7 +78,7 @@ one backend per window.
 
 Event pumping:
 
-- Polling any interface drains pending window messages with `PeekMessage`,
+- Polling the event source drains pending window messages with `PeekMessage`,
   `TranslateMessage`, and `DispatchMessage`.
 - Callback-only applications can keep their own `GetMessage`/`DispatchMessage`
   loop; the subclassed window procedure invokes listeners as messages arrive.
@@ -102,7 +102,7 @@ Behavior:
 
 ## Cross-backend consistency
 
-The interfaces expose normalized values, not native identifiers:
+The event types expose normalized values, not native identifiers:
 
 - Keys use the shared `Key` enum; backend scan codes and virtual-key codes are
   not exposed.
@@ -114,6 +114,6 @@ The interfaces expose normalized values, not native identifiers:
 - Modifiers are derived from the state the native API reports for the event.
 - Events may be delivered to both the polling queue and the listener.
 
-Application code that uses only the interfaces does not change when switching
+Application code that uses only the event types does not change when switching
 between the GLFW and Windows backends, apart from backend construction and
 window ownership.

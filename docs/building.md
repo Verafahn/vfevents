@@ -6,7 +6,7 @@ The package exposes up to three modules:
 
 | Module | Contents | Availability |
 | --- | --- | --- |
-| `vfevents` | Interfaces, action layer, `EventQueue` | always |
+| `vfevents` | Event interface, event types, action layer, `EventQueue` | always |
 | `vfevents_glfw` | GLFW backend and the GLFW binding | `-Dglfw=true` |
 | `vfevents_windows` | Windows API backend | `-Dwindows=true` on Windows |
 

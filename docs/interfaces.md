@@ -1,14 +1,42 @@
 # Interface model
 
-The four public interfaces (`Window`, `Keyboard`, `Mouse`, and `Gamepad`) are
-two-word, type-erased values: `vptr` points at a backend instance and `vtable`
-points at a static table of two functions. Interfaces do not own the backend
-and never import backend-specific types. One backend instance can produce all
-four interfaces.
+`EventSource` is a two-word, type-erased value: `vptr` points at a backend
+instance and `vtable` points at a static table of two functions. One source
+delivers window, keyboard, mouse, and gamepad events. It does not own the
+backend and never imports backend-specific types. One backend instance can
+produce one `EventSource` for all event kinds it supports.
+
+## Event union
+
+The top-level event type distinguishes the device kind:
+
+```zig
+pub const Event = union(enum) {
+    window: WindowEvent,
+    keyboard: KeyboardEvent,
+    mouse: MouseEvent,
+    gamepad: GamepadEvent,
+};
+```
+
+Match the outer tag first, then the event-specific tag:
+
+```zig
+switch (event) {
+    .window => |value| switch (value) {
+        .close_requested => {},
+        else => {},
+    },
+    .keyboard => |value| switch (value) {
+        .key => |key| {},
+        .text => |text| {},
+    },
+    .mouse => |value| {},
+    .gamepad => |value| {},
+}
+```
 
 ## Vtable functions
-
-Each interface has exactly two virtual functions:
 
 ```zig
 poll: *const fn (vptr: *anyopaque, out: *Event, ret_addr: usize) bool,
@@ -19,13 +47,12 @@ listen: *const fn (vptr: *anyopaque, context: ?*anyopaque, handler: ?Handler, re
 written. `listen` installs a handler, or removes it when `handler` is `null`.
 
 Every virtual function receives a trailing `ret_addr` parameter. It exists so
-that forwarding interfaces can preserve their caller's return address. Use
+that forwarding wrappers can preserve their caller's return address. Use
 `@returnAddress()` to obtain it; Zig 0.17.1 has no `@returnAddr` builtin.
 
 ## Function families
 
-Each vtable function has four public forms. Taking the window `poll` function
-as an example:
+Each vtable function has four public forms. For `poll`:
 
 | Role | Name | Return address |
 | --- | --- | --- |
@@ -34,7 +61,7 @@ as an example:
 | Convenience wrapper | `pollEvent` | implicit `@returnAddress()` |
 | Convenience wrapper | `pollEventWithAddr` | explicit `ret_addr` |
 
-The `listen` function follows the same pattern:
+For `listen`:
 
 | Role | Name | Return address |
 | --- | --- | --- |
@@ -100,11 +127,11 @@ physical keys; use enum tags rather than numeric values. `Modifiers` contains
 | Event | Payload |
 | --- | --- |
 | `moved` | `x: f64`, `y: f64` in screen coordinates |
-| `button` | `button: Button`, `state: ButtonState`, `modifiers: Modifiers` |
+| `button` | `button: MouseButton`, `state: ButtonState`, `modifiers: Modifiers` |
 | `scrolled` | `x_offset: f64`, `y_offset: f64` |
 | `entered`, `left` | none |
 
-`Button` is `left`, `right`, `middle`, and `button_4` through `button_8`.
+`MouseButton` is `left`, `right`, `middle`, and `button_4` through `button_8`.
 
 ### Gamepad
 
@@ -112,20 +139,19 @@ physical keys; use enum tags rather than numeric values. `Modifiers` contains
 | --- | --- |
 | `connected` | device index `u8` |
 | `disconnected` | device index `u8` |
-| `button` | `id: u8`, `button: Button`, `state: ButtonState` |
-| `axis` | `id: u8`, `axis: Axis`, `value: f32` |
+| `button` | `id: u8`, `button: GamepadButton`, `state: ButtonState` |
+| `axis` | `id: u8`, `axis: GamepadAxis`, `value: f32` |
 
-Device indices are below `Gamepad.max_devices` (16). Buttons and axes use the
+Device indices are below `max_gamepads` (16). Buttons and axes use the
 standard gamepad layout (`a`, `b`, `x`, `y`, bumpers, sticks, d-pad, and the
 six standard axes). Axis values are in the range `[-1, 1]` for sticks and
 `[0, 1]` for triggers.
 
 ## Writing a backend
 
-A backend needs one instance shared by the interfaces it supports. For each
-supported interface, provide a `poll` implementation and a `listen`
-implementation, place them in a `VTable`, and return
-`Interface{ .vptr = self, .vtable = &vtable }` from an accessor.
+A backend supplies one `EventSource` for the event kinds it supports. Provide a
+`poll` implementation and a `listen` implementation, place them in a `VTable`,
+and return `EventSource{ .vptr = self, .vtable = &vtable }` from an accessor.
 
 The optional `vfevents.EventQueue` type is a fixed-capacity FIFO queue that
 drops the oldest event when full. It is useful for buffering events that
@@ -133,9 +159,9 @@ originate in native callbacks and are consumed by `poll`.
 
 Rules for custom backends:
 
-- Do not import backend-specific types into an interface file.
+- Do not import backend-specific types into the interface.
 - Keep polling non-blocking.
 - Deliver an event to the installed listener only while the backend is
   processing input, not from a background thread.
-- Preserve the semantics described in the event tables above so that
-  application code does not change when the backend changes.
+- Preserve the event semantics described above so that application code does
+  not change when the backend changes.

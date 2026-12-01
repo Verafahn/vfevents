@@ -1,28 +1,18 @@
-const button_state = @import("ButtonState.zig");
-const modifiers_type = @import("Modifiers.zig");
+const std = @import("std");
+
+const event_type = @import("Event.zig");
 
 const Self = @This();
 
-/// A type-erased mouse event source.
+/// A type-erased input event source.
 ///
 /// The referenced backend is not owned by this interface and must outlive it.
+/// One source delivers window, keyboard, mouse, and gamepad events.
 vptr: *anyopaque,
 vtable: *const VTable,
 
-pub const ButtonState = button_state.ButtonState;
-pub const Modifiers = modifiers_type.Modifiers;
-
-/// A mouse button.
-pub const Button = enum(u8) {
-    left,
-    right,
-    middle,
-    button_4,
-    button_5,
-    button_6,
-    button_7,
-    button_8,
-};
+/// An input event from any device.
+pub const Event = event_type.Event;
 
 pub const VTable = struct {
     /// Polls one pending event without blocking.
@@ -31,37 +21,13 @@ pub const VTable = struct {
     listen: *const fn (vptr: *anyopaque, context: ?*anyopaque, handler: ?Handler, ret_addr: usize) void,
 };
 
-/// Receives mouse events while a listener is installed.
+/// Receives input events while a listener is installed.
 pub const Handler = *const fn (context: ?*anyopaque, event: Event) void;
 
-/// A bound mouse event handler.
+/// A bound input event handler.
 pub const Listener = struct {
     context: ?*anyopaque = null,
     callback: Handler,
-};
-
-/// A mouse event.
-pub const Event = union(enum) {
-    /// The cursor moved.
-    moved: struct {
-        x: f64,
-        y: f64,
-    },
-    /// A button was pressed or released.
-    button: struct {
-        button: Button,
-        state: ButtonState,
-        modifiers: Modifiers,
-    },
-    /// The scroll wheel or a touchpad gesture scrolled.
-    scrolled: struct {
-        x_offset: f64,
-        y_offset: f64,
-    },
-    /// The cursor entered the window.
-    entered,
-    /// The cursor left the window.
-    left,
 };
 
 /// Calls `vtable.poll` without an implicit return address.
@@ -124,4 +90,66 @@ pub inline fn setListenerWithAddr(self: Self, listener: ?Listener, ret_addr: usi
 /// - `listener`: the handler to install, or `null` to remove the current one.
 pub inline fn setListener(self: Self, listener: ?Listener) void {
     self.setListenerWithAddr(listener, @returnAddress());
+}
+
+test "polling wrappers forward events and return addresses" {
+    const Mock = struct {
+        event: Event = .{ .window = .close_requested },
+        delivered: bool = false,
+        last_ret_addr: usize = 0,
+        listener: ?Listener = null,
+
+        fn interface(self: *@This()) Self {
+            return .{ .vptr = self, .vtable = &vtable };
+        }
+
+        fn mockPoll(vptr: *anyopaque, out: *Event, ret_addr: usize) bool {
+            const self: *@This() = @ptrCast(@alignCast(vptr));
+            self.last_ret_addr = ret_addr;
+            if (self.delivered) return false;
+            self.delivered = true;
+            out.* = self.event;
+            return true;
+        }
+
+        fn mockListen(
+            vptr: *anyopaque,
+            context: ?*anyopaque,
+            handler: ?Handler,
+            ret_addr: usize,
+        ) void {
+            _ = ret_addr;
+            const self: *@This() = @ptrCast(@alignCast(vptr));
+            self.listener = if (handler) |callback| .{ .context = context, .callback = callback } else null;
+        }
+
+        const vtable: VTable = .{ .poll = mockPoll, .listen = mockListen };
+    };
+
+    var mock: Mock = .{};
+    const interface = mock.interface();
+
+    const event = interface.pollEvent().?;
+    try std.testing.expect(event == .window);
+    try std.testing.expect(mock.last_ret_addr != 0);
+    try std.testing.expect(interface.pollEvent() == null);
+
+    mock.delivered = false;
+    const with_addr = interface.pollEventWithAddr(0x1234).?;
+    try std.testing.expect(with_addr == .window);
+    try std.testing.expectEqual(@as(usize, 0x1234), mock.last_ret_addr);
+
+    const callbacks = struct {
+        fn handle(context: ?*anyopaque, value: Event) void {
+            _ = context;
+            _ = value;
+        }
+    };
+
+    interface.setListener(.{ .context = &mock, .callback = callbacks.handle });
+    try std.testing.expect(mock.listener != null);
+    try std.testing.expectEqual(@as(?*anyopaque, &mock), mock.listener.?.context);
+
+    interface.setListener(null);
+    try std.testing.expect(mock.listener == null);
 }

@@ -8,7 +8,7 @@ pieces:
 - `ActionMap(Action)`: a set of registered actions of one action enum type,
   with trigger and activation callbacks.
 - `Processor`: a set of maps with exactly one active map at a time. It polls
-  event interfaces and evaluates the active map.
+  the event source and evaluates the active map.
 
 `ActionMap` is generic over its action enum, but `Processor` is not. Maps with
 different action enum types can be attached to the same processor.
@@ -59,7 +59,7 @@ and action state.
 `Processor.process` performs these steps:
 
 1. Clear transient input state (`pressed`, `released`, `scroll`, and similar).
-2. Drain every enabled interface with `pollEvent` and update `Input`.
+2. Drain the event source with `pollEvent` and update `Input`.
 3. If a map is active, evaluate each registered `when` callback once, in
    registration order. A non-`null` return marks the action active for this
    frame.
@@ -93,7 +93,7 @@ Replacing a registration replaces both callbacks and the context.
 | `mouse` | `down`, `pressed`, `released`, `modifiers`, `x`, `y`, `scroll_x`, `scroll_y`, `inside`, `entered`, `left`, with button query helpers |
 | `gamepad` | `devices[id]`, each with `connected`, `down`, `pressed`, `released`, axes, and query helpers |
 
-Gamepad device indices are below `Gamepad.max_devices`. `close_requested` is
+Gamepad device indices are below `max_gamepads`. `close_requested` is
 latched until the application resets it; other change flags are cleared by
 `beginFrame` at the start of each `process`.
 
@@ -107,19 +107,14 @@ try processor.attach(game_map.asMapRef(), "game");
 try processor.attach(menu_map.asMapRef(), "menu");
 
 processor.select("game");
-processor.process(.{
-    .window = backend.window(),
-    .keyboard = backend.keyboard(),
-    .mouse = backend.mouse(),
-    .gamepad = backend.gamepad(),
-});
+processor.process(backend.eventSource());
 
 if (processor.actionOf(GameAction, .jump)) {
     // Execute the intent of the active game map.
 }
 
 processor.select("menu");
-processor.process(.{});
+processor.process(null);
 if (processor.actionOf(MenuAction, .resume_game)) {
     // Execute the intent of the active menu map.
 }
@@ -158,9 +153,9 @@ active, the active map has no action with that name, or the action is inactive.
 ## Notes
 
 - `process` consumes events through polling. Do not also consume the same
-  interfaces through listeners unless duplicated delivery is acceptable.
-- `process` enables only the interfaces passed in `Sources`; `null` fields are
-  skipped.
+  event source through listeners unless duplicated delivery is acceptable.
+- Passing `null` to `process` only evaluates the active map against the
+  current input state.
 - Activation callbacks may query the processor, but must not attach, detach,
   select, register, or unregister maps while the map is being evaluated.
 - An action map should not be attached to more than one processor while its
